@@ -1,0 +1,72 @@
+name: Eco-Audit (Solo Consumo)
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  green-check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1️⃣ Checkout de TU PROYECTO
+        uses: actions/checkout@v4
+
+      - name: 2️⃣ Checkout de las HERRAMIENTAS ECO (El runner)
+        uses: actions/checkout@v4
+        with:
+          repository: gorkazar7/sonar-emission-utils
+          path: eco-tools  # Lo descarga en una carpeta llamada 'eco-tools'
+
+      - name: Configurar Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.9'
+
+      - name: Instalar CodeCarbon
+        run: pip install codecarbon
+
+      - name: 🟢 Ejecutar Auditoría de Carbono
+        run: |
+          # Ejecuta el runner apuntando a tu script principal
+          python eco-tools/emissions_runner.py main.py
+          
+          if [ ! -f emissions.csv ]; then
+            echo "❌ Error: No se generó el archivo emissions.csv"
+            exit 1
+          fi
+
+      - name: 📊 Generar Resumen Visual en GitHub
+        run: |
+          python -c "
+          import csv
+          import os
+          
+          try:
+              with open('emissions.csv', 'r') as f:
+                  reader = csv.DictReader(f)
+                  row = next(reader)
+                  
+                  md = f'''### 🌿 Huella de Carbono del Push
+                  | Métrica | Valor | Unidad |
+                  | :--- | :--- | :--- |
+                  | **Emisiones CO2** | {float(row['emissions']):.8f} | kg |
+                  | **Energía CPU** | {float(row['cpu_energy']):.8f} | kWh |
+                  | **Duración** | {float(row['duration']):.2f} | seg |
+                  
+                  > 🌍 *Validado por CodeCarbon*
+                  '''
+                  
+                  with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+                      summary.write(md)
+          except Exception as e:
+              print(f'Error visual: {e}')
+          "
+
+      - name: 📤 Guardar CSV Histórico
+        uses: actions/upload-artifact@v4
+        with:
+          name: reporte-emisiones
+          path: emissions.csv
